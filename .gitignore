@@ -1,0 +1,26 @@
+# User-provided sample books (EPUB / OPUB) — never commit books
+opub_examples/
+epub_examples/
+*.epub
+
+# Mirrored proprietary Boox layout engine (~65 MB) — fetched locally, not redistributed
+engine-cache/
+
+# Default converter outputs (clean folder containing only .opub files)
+output/
+out/
+out_native/
+
+# Output folder last chosen in the web GUI
+gui/settings.json
+
+# Local scratch space (comparison JSON reports, temporary scripts, old test variants)
+.tmp/
+
+# Python bytecode caches
+__pycache__/
+*.pyc
+
+# OS files
+.DS_Store
+Thumbs.db

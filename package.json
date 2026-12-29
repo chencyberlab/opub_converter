@@ -1,0 +1,21 @@
+{
+  "name": "opub-converter",
+  "version": "0.1.0",
+  "description": "Offline EPUB to BOOX Picco OPUB converter using a locally mirrored copy of Boox's official WASM layout engine",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "bin": {
+    "opub": "./bin/opub.mjs"
+  },
+  "scripts": {
+    "gui": "python3 ./opub_gui.py",
+    "fetch-engine": "node ./bin/opub.mjs fetch-engine",
+    "convert": "node ./bin/opub.mjs convert",
+    "push": "node ./bin/opub.mjs push",
+    "inspect": "python3 ./tools/opub_inspect.py"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

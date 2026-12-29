@@ -1,0 +1,1242 @@
+<!doctype html>
+<html lang="en" data-look='{{LOOK}}'>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EPUB to OPUB</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath fill='%23151513' d='M3 0h10v16H3z'/%3E%3Cpath fill='%23efefe8' d='M4 1h8v11H4z'/%3E%3Cpath fill='%23151513' d='M5 3h6v1H5zm0 2h6v1H5zm0 2h4v1H5z'/%3E%3C/svg%3E">
+<style>
+/* Shared by every theme: structure, and the page layout the reader depends on. Looks belong in the theme sheets below. */
+:root { --book: Charter, "Bitstream Charter", "Sitka Text", Cambria, "Noto Serif", "Songti SC", serif; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; min-height: 100vh; }
+button, select, input { font: inherit; color: inherit; border-radius: 0; }
+button, select, summary, .toggle { cursor: pointer; }
+button:disabled, select:disabled, input:disabled { pointer-events: none; }
+p { margin: 0; overflow-wrap: anywhere; }
+a { color: inherit; text-underline-offset: 3px; }
+
+.topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+h1 { margin: 0; font: inherit; }
+.looks { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.grid { display: grid; grid-template-columns: minmax(0, 1fr) 392px; }
+.button.wide { display: block; width: 100%; }
+.toggle { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.toggle input { appearance: none; flex: none; margin: 0; cursor: inherit; }
+progress { appearance: none; display: block; width: 100%; }
+.dropzone { display: block; width: 100%; }
+.dropzone small { display: block; }
+.picklist { position: relative; }
+.picklist::after { content: ""; position: absolute; pointer-events: none; }
+select { appearance: none; display: block; width: 100%; }
+@supports (appearance: base-select) {
+  select, ::picker(select) { appearance: base-select; }
+  select::picker-icon { display: none; }
+}
+.setup ol { list-style: none; padding: 0; }
+.setup li { position: relative; }
+.setup li::before { content: ""; position: absolute; left: 0; top: 0; }
+.row { display: flex; flex-wrap: wrap; align-items: center; }
+#folder-form label { flex-basis: 100%; }
+#folder-form input { flex: 1 1 240px; min-width: 0; }
+
+.head { display: flex; align-items: flex-end; justify-content: space-between; }
+.books { list-style: none; margin: 0; padding: 0; }
+.books li { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto 28px; align-items: start; scroll-margin: 20px 0 130px; }
+.books .pick { min-width: 0; padding: 0; border: 0; background: none; text-align: left; }
+.books .pick::after { content: ""; position: absolute; inset: 0; }    /* the whole box selects the book */
+.books .pick b, .books .pick span { display: block; overflow-wrap: anywhere; }
+.books .status { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.books progress, .books .why { grid-column: 1 / -1; }
+.remove { position: relative; z-index: 1; padding: 0; border: 0; background: none; }
+.remove:disabled { visibility: hidden; }
+.go { position: sticky; bottom: 0; z-index: 2; }    /* in reach however long the queue is */
+
+.reader { position: sticky; }
+.device, .facts, .reader .toggle { width: 346px; max-width: 100%; }
+.screen { position: relative; max-width: 100%; background: var(--paper); color: var(--ink); overflow: hidden; }
+#canvas { position: absolute; left: 0; top: 0; width: 300px; height: 500px; image-rendering: pixelated; }
+.screen::after { content: ""; position: absolute; inset: 0; pointer-events: none; }
+.screen.refresh::after { animation: refresh .4s step-end; }    /* the full redraw of an e-paper panel: black, negative, blank, page */
+@keyframes refresh {
+  0% { background: var(--ink); }
+  35% { background: #0000; backdrop-filter: invert(1); }
+  65% { background: var(--paper); }
+}
+.plate { position: absolute; left: 22px; right: 22px; top: 26px; max-height: 448px; overflow: auto; padding: 16px 18px; border: 2px solid var(--ink); background: var(--paper); }
+.plate h3 { margin: 0; font: 700 25px/1.2 var(--book); text-wrap: balance; overflow-wrap: anywhere; }
+.plate h3.long { font-size: 20px; }
+.plate p { margin-top: 8px; font: 400 16px/1.45 var(--book); }
+.plate p.now { margin-top: 12px; font: inherit; }
+.page { position: absolute; inset: 0 0 30px; padding: 22px 22px 8px; overflow: hidden; cursor: pointer; font: 400 16px/1.5 var(--book); overflow-wrap: anywhere; }
+.page > p { font: 400 16px/1.45 var(--book); }
+.flow { height: 100%; column-width: 256px; column-gap: 44px; column-fill: auto; orphans: 2; widows: 2; }
+.flow.turned { animation: settle .16s steps(2, end); }
+@keyframes settle { from { opacity: .3; } }
+.flow p, .flow pre { margin: 0 0 11px; font: inherit; white-space: pre-line; }
+.flow pre { white-space: pre-wrap; font: 400 13px/1.4 var(--ui); }
+.flow h3 { margin: 4px 0 12px; font: 700 20px/1.25 var(--book); break-after: avoid; }
+.flow img, .flow canvas { max-width: 100%; max-height: 420px; vertical-align: middle; break-inside: avoid; }
+.flow hr { border: 0; border-top: 2px solid var(--ink); margin: 16px 25%; }
+.flow .link { text-decoration: underline; text-underline-offset: 2px; }
+.page.cover { inset: 0; padding: 0; display: grid; place-items: center; }
+.page.cover img { max-width: 100%; max-height: 500px; }
+.dots { image-rendering: pixelated; background: var(--dots-paper); }
+.location { position: absolute; left: 22px; right: 22px; bottom: 0; height: 30px; display: flex; justify-content: space-between; align-items: center; border-top: 2px dotted var(--ink); font-size: 12px; }
+.chin { display: flex; align-items: center; }
+.chin button { flex: none; display: grid; place-items: center; padding: 0; }
+.chin button::before { content: ""; width: 9px; height: 12px; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.chin #prev::before { clip-path: polygon(100% 0, 0 50%, 100% 100%); }
+.chin input { appearance: none; flex: 1; min-width: 0; margin: 0; cursor: pointer; }
+.chin input::-webkit-slider-thumb { appearance: none; }
+
+.facts { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.facts th { font-weight: 400; text-align: left; }
+.facts th, .facts td { padding: 0; vertical-align: baseline; }
+.facts td, .facts thead th { text-align: right; padding-left: 10px; }
+details pre { max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+@media (max-width: 860px) {
+  .grid { grid-template-columns: minmax(0, 1fr); }
+  .reader { position: static; width: 346px; max-width: 100%; margin: 0 auto; }
+}
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
+</style>
+
+<style id="epaper">
+/* E-paper: two inks, like the screen this page converts for. Anything that looks grey is a pattern of dots. */
+:root {
+  color-scheme: light;
+  --paper: #efefe8;
+  --edge: #e3e3da;
+  --ink: #151513;
+  --dots-paper: #efefe8;    /* behind pictures, which stay positive when the screen is inverted */
+  --dot: conic-gradient(from 270deg at 1px 1px, var(--ink) 90deg, #0000 0);
+  --check: conic-gradient(var(--ink) 25%, #0000 0 50%, var(--ink) 0 75%, #0000 0);
+  --faded: conic-gradient(#000 25%, #0000 0 50%, #000 0 75%, #0000 0) 0 0 / 2px 2px;
+  --ui: Courier, "Courier New", "Nimbus Mono PS", "Liberation Mono", monospace;    /* the machine; --book is for anything you read */
+}
+:root.dark { color-scheme: dark; --paper: #151513; --edge: #22221f; --ink: #efefe8; }
+body { padding: 24px 16px 40px; background: var(--dot) 0 0 / 4px 4px var(--edge); color: var(--ink); font: 700 14px/1.45 var(--ui); }
+p { font: 400 16px/1.45 var(--book); }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+::selection { background: var(--ink); color: var(--paper); }
+
+.app { max-width: 992px; margin: 0 auto; background: var(--paper); border: 3px solid var(--ink); box-shadow: 6px 6px 0 var(--ink); }
+.topbar { padding: 10px 20px; border-bottom: 3px solid var(--ink); }
+h1 { font-size: 20px; }
+h1 span { margin-left: 8px; font-size: 14px; }
+.looks select { width: 142px; padding: 5px 30px 5px 10px; font-size: 14px; }
+.foot-note { padding: 10px 20px; border-top: 3px solid var(--ink); font-size: 15px; }
+.offline { padding: 12px 20px; background: var(--ink); color: var(--paper); }
+.panel { padding: 20px; }
+.panel + .panel { border-left: 3px solid var(--ink); }
+.panel section + section { margin-top: 28px; }
+h2 { margin: 0 0 14px; padding-bottom: 6px; border-bottom: 2px solid var(--ink); font: inherit; font-size: 15px; }
+
+.button { padding: 7px 14px; border: 2px solid var(--ink); background: var(--paper); box-shadow: 3px 3px 0 var(--ink); }
+.button:hover { background: var(--ink); color: var(--paper); }
+.button:active, .button[aria-pressed=true] { background: var(--ink); color: var(--paper); box-shadow: none; transform: translate(3px, 3px); }
+.button.primary { background: var(--ink); color: var(--paper); box-shadow: 3px 3px 0 var(--paper), 3px 3px 0 2px var(--ink); }
+.button.primary:hover { background: var(--paper); color: var(--ink); }
+.button.primary:active { background: var(--ink); color: var(--paper); box-shadow: none; }
+.button.wide { padding: 12px; font-size: 17px; }
+button:disabled, select:disabled, input:disabled { -webkit-mask: var(--faded); mask: var(--faded); }
+.toggle { padding: 8px 10px 8px 12px; border: 2px solid var(--ink); }
+.toggle:hover { background: var(--dot) 0 0 / 4px 4px; }
+.toggle input { width: 20px; height: 20px; border: 2px solid var(--ink); background: var(--paper); }
+.toggle input:checked { background: linear-gradient(var(--ink), var(--ink)) center / 10px 10px no-repeat var(--paper); }
+progress { height: 12px; border: 2px solid var(--ink); background: var(--paper); }
+progress::-webkit-progress-bar { background: var(--paper); }
+progress::-webkit-progress-value { background: var(--check) 0 0 / 4px 4px var(--paper); }
+progress::-moz-progress-bar { background: var(--check) 0 0 / 4px 4px var(--paper); }
+progress.solid::-webkit-progress-value { background: var(--ink); }
+progress.solid::-moz-progress-bar { background: var(--ink); }
+
+.dropzone { padding: 24px 16px; border: 2px dashed var(--ink); background: var(--dot) 0 0 / 5px 5px var(--paper); }
+.dropzone span { display: inline-block; padding: 10px 18px; border: 2px solid var(--ink); background: var(--paper); font-size: 16px; }
+.dropzone.slim { padding: 10px 16px; }
+.dropzone small { margin-top: 2px; font: 400 15px/1.4 var(--book); }
+.dropzone:hover span, .dragging .dropzone span { background: var(--ink); color: var(--paper); }
+.dragging .dropzone { background: var(--check) 0 0 / 4px 4px var(--paper); }
+
+.picklist::after { right: 14px; top: 50%; width: 12px; height: 8px; margin-top: -4px; background: var(--ink); clip-path: polygon(0 0, 100% 0, 50% 100%); }
+select { padding: 9px 40px 9px 12px; border: 2px solid var(--ink); background: var(--paper); box-shadow: 3px 3px 0 var(--ink); font-size: 16px; }
+@supports (appearance: base-select) {
+  ::picker(select) { margin-top: 6px; padding: 0; border: 2px solid var(--ink); border-radius: 0; background: var(--paper); color: var(--ink); box-shadow: 3px 3px 0 var(--ink); }
+  option { padding: 9px 12px; }
+  option + option { border-top: 2px solid var(--ink); }
+  option::checkmark { content: "■"; }
+  option:hover, option:focus-visible { background: var(--ink); color: var(--paper); outline: 0; }
+}
+.picklist + p { margin-top: 12px; }
+
+.setup { margin-top: 16px; padding: 16px; border: 2px solid var(--ink); }
+.setup h3 { margin: 0 0 4px; font: 700 20px/1.25 var(--book); }
+.setup ol { margin: 18px 0 0; }
+.setup li { padding: 0 0 18px 34px; }
+.setup li::before { width: 20px; height: 20px; border: 2px solid var(--ink); }
+.setup li.ok::before { background: linear-gradient(var(--ink), var(--ink)) center / 10px 10px no-repeat; }
+.setup li.later::before { border-style: dotted; }
+.setup .found { margin-left: 10px; font-weight: 400; }
+.setup .todo { margin-top: 4px; }
+.setup progress { margin-top: 12px; }
+.setup .button { margin: 12px 8px 0 0; }
+.out-dir { font: inherit; }
+.out-note { margin-top: 8px; }
+.row { gap: 12px; margin: 12px 0 16px; }
+#folder-form input { padding: 7px 10px; border: 2px solid var(--ink); background: var(--paper); }
+
+.head { margin-bottom: 14px; padding-bottom: 8px; border-bottom: 2px solid var(--ink); }
+.head h2 { margin: 0; padding: 0; border: 0; }
+.head .button { margin-right: 3px; padding: 2px 10px; }
+.books li { gap: 8px 12px; margin-bottom: 10px; padding: 10px 10px 12px 14px; border: 2px solid var(--ink); }
+.books li.current { border-left-width: 10px; padding-left: 6px; }
+.books .pick b { font: 700 18px/1.25 var(--book); }
+.books .pick span { font: 400 15px/1.35 var(--book); }
+.books .status { line-height: 23px; }
+.books .status.failed { padding: 0 8px; background: var(--ink); color: var(--paper); }
+.remove { width: 28px; height: 24px; font-size: 20px; line-height: 1; }
+.remove:hover { background: var(--ink); color: var(--paper); }
+.mark { width: 16px; height: 16px; image-rendering: pixelated; }
+#empty { margin-bottom: 12px; }
+.go { padding: 10px 0 8px; margin-bottom: -8px; background: var(--paper); }
+.go::before { content: ""; position: absolute; inset: -8px 0 100%; background: var(--paper); -webkit-mask: var(--check) 0 0 / 4px 4px; mask: var(--check) 0 0 / 4px 4px; }
+.notice { min-height: 1.45em; margin-top: 12px; }
+.notice.bad { padding: 6px 10px; background: var(--ink); color: var(--paper); }
+
+.reader { top: 20px; }
+.device { padding: 18px 18px 0; border: 3px solid var(--ink); background: var(--edge); box-shadow: 4px 4px 0 var(--ink); }
+.screen { width: 304px; height: 504px; border: 2px solid var(--ink); }
+.chin { gap: 14px; padding: 12px 0 14px; }
+.chin button { width: 52px; height: 30px; border: 2px solid var(--ink); background: var(--paper); }
+.chin button:hover { background: var(--ink); color: var(--paper); }
+.chin input { height: 20px; background: linear-gradient(var(--ink), var(--ink)) center / 100% 2px no-repeat; }
+.chin input::-webkit-slider-thumb { width: 10px; height: 20px; border: 0; background: var(--ink); }
+.chin input::-moz-range-thumb { width: 10px; height: 20px; border: 0; border-radius: 0; background: var(--ink); }
+.reader .toggle { margin-top: 20px; }
+.facts { margin-top: 16px; }
+.facts th { font: 400 15px/1.4 var(--book); }
+.facts tbody tr { border-bottom: 2px dotted var(--ink); }
+.facts th, .facts td { padding-top: 5px; padding-bottom: 5px; }
+.facts thead th { padding-bottom: 8px; }
+.facts thead button { padding: 3px 8px; border: 2px solid var(--ink); background: var(--paper); font: 700 14px/1.4 var(--ui); }
+.facts thead button[aria-pressed=true], .facts thead button:hover { background: var(--ink); color: var(--paper); }
+#facts .button { margin-top: 16px; }
+details { margin-top: 14px; }
+details pre { margin: 8px 0 0; padding: 10px; border: 2px solid var(--ink); font: 400 13px/1.4 var(--ui); }
+
+@media (max-width: 860px) { .panel + .panel { border-left: 0; border-top: 3px solid var(--ink); } }
+@media (max-width: 420px) { body { padding: 0; } .app { border-width: 0; box-shadow: none; } .panel { padding: 16px; } }
+</style>
+
+<style id="modern">
+/* Modern: a calm page with one colour, highlighter yellow. It colours the stage the reader sits on, and sweeps across a
+   book in the queue as it converts. The reader itself stays an object with an e-paper screen. */
+:root {
+  color-scheme: light;
+  --bg: #fff; --fill: #f3f4f6; --fill-2: #e7e9ed; --line: #dde0e5; --text: #16181d; --soft: #5a606b;
+  --mark: #ffdf4f; --stage: #ffdf4f; --stage-text: #211d05; --stage-line: #211d0526; --stage-fill: #fff6;
+  --good: #0a7a48; --bad: #b3202f; --bad-fill: #fde8ea; --on: #16181d; --off: #a9afba; --knob: #fff;
+  --ui: ui-sans-serif, system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", Cantarell, "Noto Sans", sans-serif;
+}
+:root.dark {
+  color-scheme: dark;
+  --bg: #17191e; --fill: #22252c; --fill-2: #2e323b; --line: #363b45; --text: #f2f4f7; --soft: #a4abb8;
+  --mark: #6d5a00; --stage: #0d0e11; --stage-text: #f2f4f7; --stage-line: #f2f4f722; --stage-fill: #f2f4f718;
+  --good: #5fd49a; --bad: #ff929d; --bad-fill: #42202a; --on: #ffdf4f; --off: #565d6a; --knob: #17191e;
+}
+body { background: var(--bg); color: var(--text); font: 400 15px/1.5 var(--ui); }
+:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.step, .reader h2, .mark { display: none; }
+
+/* Work on the left, the stage from edge to edge on the right */
+.app { display: grid; grid-template: auto auto 1fr auto / minmax(0, 1fr) clamp(420px, 38vw, 680px); min-height: 100vh; --gutter: max(28px, calc((100% - 700px) / 2)); }
+.grid { display: contents; }
+.offline { grid-area: 1 / 1 / 2 / 3; padding: 12px 28px; background: var(--bad); color: var(--bg); font-weight: 600; }
+.topbar { grid-area: 2 / 1; padding: 32px var(--gutter) 28px; }
+main.panel { grid-area: 3 / 1; display: grid; grid-template-columns: 1fr 1fr; align-content: start; gap: 32px 36px; padding: 0 var(--gutter); }
+main section { min-width: 0; }
+main section:first-child, main section:last-child, main section:has(#setup:not([hidden])) { grid-column: 1 / -1; }
+.foot-note { grid-area: 4 / 1; padding: 24px var(--gutter) 28px; color: var(--soft); font-size: 14px; }
+aside.panel { grid-area: 2 / 2 / 5 / 3; background: var(--stage); color: var(--stage-text); }
+h1 { font-size: 26px; font-weight: 700; line-height: 1.2; letter-spacing: -.022em; }
+h1 span { display: block; margin-top: 2px; color: var(--soft); font-size: 15px; font-weight: 400; letter-spacing: 0; }
+h2 { margin: 0 0 10px; font-size: 15px; font-weight: 650; }
+.looks label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.looks select { width: 148px; padding-block: 8px; font-size: 14px; }
+
+.button { padding: 8px 14px; border: 0; border-radius: 10px; background: var(--fill); font-size: 14px; font-weight: 600; transition: background .15s, transform .1s; }
+.button:hover { background: var(--fill-2); }
+.button:active { transform: scale(.98); }
+.button[aria-pressed=true] { background: var(--text); color: var(--bg); }
+.button.primary { background: var(--text); color: var(--bg); }
+.button.primary:hover { background: color-mix(in srgb, var(--text) 86%, var(--bg)); }
+.button.wide { padding: 15px; border-radius: 14px; font-size: 17px; }
+button:disabled, select:disabled, input:disabled { opacity: .42; }
+.toggle { font-size: 14px; }
+.toggle input { width: 42px; height: 26px; border-radius: 13px; background: radial-gradient(circle, var(--knob) 9.5px, #0000 10px) 0 0 / 26px 26px no-repeat var(--off); transition: background-position .18s, background-color .18s; }
+.toggle input:checked { background-position: 16px 0; background-color: var(--on); }
+
+.dropzone { padding: 34px 20px; border: 0; border-radius: 20px; background: var(--fill); transition: background .15s; }
+.dropzone span { display: inline-grid; grid-template-columns: auto auto; column-gap: 16px; align-items: center; text-align: left; font-size: 18px; font-weight: 650; line-height: 1.3; }
+.dropzone span::before { content: ""; grid-row: span 2; width: 46px; height: 46px; border-radius: 50%; background: linear-gradient(var(--bg), var(--bg)) center / 18px 2.5px no-repeat, linear-gradient(var(--bg), var(--bg)) center / 2.5px 18px no-repeat, var(--text); }
+.dropzone small { grid-column: 2; color: var(--soft); font-size: 14px; font-weight: 400; }
+.dropzone.slim { padding: 16px 20px; }
+.dropzone:hover { background: var(--fill-2); }
+.dragging .dropzone { background: var(--mark); }
+
+.picklist::after { right: 14px; top: 50%; width: 7px; height: 7px; margin-top: -6px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+select { padding: 11px 36px 11px 14px; border: 0; border-radius: 12px; background: var(--fill); font-weight: 600; transition: background .15s; }
+select:hover { background: var(--fill-2); }
+@supports (appearance: base-select) {
+  ::picker(select) { margin-top: 6px; padding: 6px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); color: var(--text); box-shadow: 0 12px 32px #0003; }
+  option { padding: 9px 10px; border-radius: 9px; }
+  option::checkmark { content: "✓"; }
+  option:hover, option:focus-visible { background: var(--fill); outline: 0; }
+}
+.picklist + p { margin-top: 10px; color: var(--soft); font-size: 14px; }
+
+.setup { margin-top: 16px; padding: 22px 24px; border-radius: 20px; background: var(--fill); }
+.setup h3 { margin: 0 0 2px; font-size: 18px; font-weight: 650; }
+.setup > p { color: var(--soft); }
+.setup ol { margin: 20px 0 0; }
+.setup li { padding: 0 0 18px 36px; font-weight: 600; }
+.setup li::before { box-sizing: border-box; width: 22px; height: 22px; border: 2px solid var(--soft); border-radius: 50%; }
+.setup li.ok::before { border: 0; background: var(--good); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Cpath fill-rule='evenodd' d='M11 0a11 11 0 1 0 0 22 11 11 0 0 0 0-22zm-1.2 15.6L5.6 11.4 7 10l2.8 2.8L15 7.4l1.4 1.4z'/%3E%3C/svg%3E"); }
+.setup li.later { opacity: .6; }
+.setup .found { margin-left: 8px; color: var(--soft); font-weight: 400; }
+.setup .todo { margin-top: 2px; font-weight: 400; }
+.setup progress { height: 10px; margin-top: 12px; border-radius: 5px; overflow: hidden; background: var(--fill-2); }
+.setup .button { margin: 14px 8px 0 0; }
+.setup .button:not(.primary) { background: var(--fill-2); }
+.out-dir { font-weight: 600; }
+.out-note { margin-top: 6px; color: var(--bad); }
+.row { gap: 8px; margin: 12px 0 16px; }
+#folder-form input { padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+
+.head { align-items: center; min-height: 37px; margin-bottom: 8px; }
+.head h2 { margin: 0; }
+.head .button { background: none; color: var(--soft); }
+.head .button:hover { background: var(--fill); color: var(--text); }
+.books li { isolation: isolate; gap: 6px 12px; margin: 0 -14px 2px; padding: 12px 10px 12px 14px; border-radius: 14px; overflow: hidden; }
+.books li:hover { background: color-mix(in srgb, var(--fill) 55%, var(--bg)); }
+.books li.current { background: var(--fill); }
+.books .pick b { font-size: 16px; font-weight: 600; line-height: 1.35; }
+.books .pick span { color: var(--soft); font-size: 14px; line-height: 1.4; }
+.books .status { gap: 7px; color: var(--soft); font-size: 14px; line-height: 22px; font-variant-numeric: tabular-nums; }
+.books .status.working { color: var(--text); font-weight: 600; }
+.books .status.working::before { content: ""; width: 14px; height: 14px; border: 2px solid; border-right-color: #0000; border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(1turn); } }
+.books .status:is(.done, .kept)::before { content: ""; width: 11px; height: 6px; margin-top: -4px; border: solid var(--good); border-width: 0 0 2.5px 2.5px; transform: rotate(-45deg); }
+.books .status.failed { padding: 0 9px; border-radius: 7px; background: var(--bad-fill); color: var(--bad); font-weight: 600; }
+.books .why { color: var(--bad); font-size: 14px; }
+/* The highlighter: the row's own progress bar, stretched behind its text */
+.books progress { position: absolute; z-index: -1; inset: 0; grid-column: auto; height: 100%; opacity: 0; transition: opacity .4s; }
+.books li:has(.status.working) progress { opacity: 1; }
+progress, progress::-webkit-progress-bar { border: 0; background: none; }
+progress::-webkit-progress-value { background: var(--mark); transition: width .3s linear; }
+progress::-moz-progress-bar { background: var(--mark); }
+.remove { width: 28px; height: 24px; border-radius: 7px; color: var(--soft); font-size: 20px; line-height: 1; }
+.remove:hover { background: var(--fill-2); color: var(--text); }
+#empty { margin-bottom: 20px; color: var(--soft); }
+.go { margin: 0 -14px; padding: 14px 14px 10px; background: var(--bg); }
+.go::before { content: ""; position: absolute; inset: -20px 0 100%; background: linear-gradient(#0000, var(--bg)); pointer-events: none; }
+.notice { min-height: 1.5em; margin-top: 10px; color: var(--soft); }
+.notice.bad { padding: 8px 14px; border-radius: 10px; background: var(--bad-fill); color: var(--bad); }
+
+.reader { top: 0; display: flex; flex-direction: column; align-items: center; padding: 40px 24px; }
+.device {
+  --paper: #ecece4; --ink: #1a1a18; --dots-paper: var(--paper);
+  padding: 23px 23px 0; border-radius: 30px; background: linear-gradient(160deg, #41444b, #26282d 55%);
+  box-shadow: inset 0 1px 1px #ffffff40, inset 0 0 0 1px #0006, 0 2px 5px #0004, 0 34px 50px -24px #000a;
+}
+.screen { width: 300px; height: 500px; border-radius: 3px; font: 600 13px/1.45 var(--ui); }
+.chin { gap: 12px; padding: 10px 0 12px; color: #d8dbe0; }
+.chin button { width: 48px; height: 36px; border: 0; border-radius: 10px; background: none; transition: background .15s; }
+.chin button:hover { background: #ffffff1f; }
+.chin :focus-visible { outline-color: #fff; }
+.chin input { height: 24px; background: linear-gradient(#ffffff3d, #ffffff3d) center / 100% 4px no-repeat; }
+.chin input::-webkit-slider-thumb { width: 18px; height: 18px; border-radius: 50%; background: #f4f5f7; box-shadow: 0 1px 3px #0008; }
+.chin input::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 50%; background: #f4f5f7; }
+.reader .toggle { margin-top: 28px; font-weight: 600; }
+.reader .toggle input:not(:checked) { background-color: color-mix(in srgb, var(--stage-text) 40%, var(--stage)); }
+.reader :focus-visible { outline-color: var(--stage-text); }
+.facts { margin-top: 18px; font-size: 14px; }
+.facts tbody tr { border-top: 1px solid var(--stage-line); }
+.facts th, .facts td { padding-top: 8px; padding-bottom: 8px; }
+.facts td { font-weight: 600; }
+.facts thead button { padding: 4px 10px; border: 0; border-radius: 8px; background: var(--stage-fill); font-size: 14px; font-weight: 600; }
+.facts thead button[aria-pressed=true] { background: var(--stage-text); color: var(--stage); }
+#facts { width: 346px; max-width: 100%; }
+#facts .button { margin-top: 14px; background: var(--stage-fill); }
+#facts .button:hover, .facts thead button:not([aria-pressed=true]):hover { background: color-mix(in srgb, var(--stage-text) 16%, var(--stage)); }
+details { margin-top: 14px; font-size: 14px; }
+summary { font-weight: 600; }
+details pre { margin: 8px 0 0; padding: 12px; border-radius: 10px; background: var(--stage-fill); font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; }
+
+@media (max-width: 960px) {
+  .app { grid-template: none / minmax(0, 1fr); }
+  .offline, .topbar, main.panel, aside.panel, .foot-note { grid-area: auto; }
+  .reader { padding-block: 32px; width: auto; }
+  aside.panel { margin-top: 24px; }
+}
+@media (max-width: 560px) { main.panel { grid-template-columns: minmax(0, 1fr); } main section { grid-column: 1; } }
+</style>
+
+<style id="win95">
+/* Windows 95: grey bevels on a teal desktop. Every edge is two pixels of light from the top left. */
+:root {
+  color-scheme: light;
+  --face: #c0c0c0; --text: #000; --hi: #fff; --mid: #dfdfdf; --lo: #808080; --dark: #000; --field: #fff; --title: #000080; --select: #000080; --select-text: #fff;
+  --desk: #008080; --paper: #fff; --ink: #000; --dots-paper: #fff;
+  --raised: inset -1px -1px var(--dark), inset 1px 1px var(--hi), inset -2px -2px var(--lo), inset 2px 2px var(--mid);
+  --pressed: inset 0 0 0 1px var(--dark), inset 0 0 0 2px var(--lo);
+  --sunken: inset -1px -1px var(--hi), inset 1px 1px var(--lo), inset -2px -2px var(--mid), inset 2px 2px var(--dark);
+  --thin: inset -1px -1px var(--hi), inset 1px 1px var(--lo);
+  --window: inset -1px -1px var(--dark), inset 1px 1px var(--mid), inset -2px -2px var(--lo), inset 2px 2px var(--hi);
+  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 7' shape-rendering='crispEdges'%3E%3Cpath fill='%23000' d='M0 2h1v3H0zM1 3h1v3H1zM2 4h1v3H2zM3 3h1v3H3zM4 2h1v3H4zM5 1h1v3H5zM6 0h1v3H6z'/%3E%3C/svg%3E");
+  --ui: "MS Sans Serif", "Microsoft Sans Serif", Tahoma, Geneva, "DejaVu Sans", sans-serif;
+  --book: "Times New Roman", Times, "Liberation Serif", "Songti SC", serif;
+}
+/* Its own "High Contrast Black" scheme */
+:root.dark {
+  color-scheme: dark;
+  --face: #000; --text: #fff; --mid: #000; --lo: #fff; --dark: #fff; --field: #000; --title: #800080; --select: #800080; --desk: #000; --paper: #000; --ink: #fff;
+  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 7' shape-rendering='crispEdges'%3E%3Cpath fill='%23fff' d='M0 2h1v3H0zM1 3h1v3H1zM2 4h1v3H2zM3 3h1v3H3zM4 2h1v3H4zM5 1h1v3H5zM6 0h1v3H6z'/%3E%3C/svg%3E");
+}
+body { padding: 24px 16px 32px; background: var(--desk); color: var(--text); font: 400 13px/1.4 var(--ui); -webkit-font-smoothing: none; }
+:focus-visible { outline: 1px dotted var(--text); outline-offset: -5px; }
+::selection { background: var(--select); color: var(--select-text); }
+.step, .mark { display: none; }
+
+.app { max-width: 992px; margin: 0 auto; padding: 3px; background: var(--face); box-shadow: var(--window); }
+.topbar { display: block; }
+h1, .reader h2 { display: flex; align-items: center; min-height: 20px; margin: 0; padding: 1px 3px 1px 4px; background: var(--title); color: #fff; font-size: 13px; font-weight: 700; }
+h1 span { margin-left: .35em; }
+h1::before {    /* a little book */
+  content: ""; width: 16px; height: 16px; margin-right: 5px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath d='M2 1h11v14H2z'/%3E%3Cpath fill='%23fff' d='M4 2h8v11H4z'/%3E%3Cpath fill='%23f00' d='M3 2h1v11H3z'/%3E%3Cpath fill='%23c0c0c0' d='M3 13h9v1H3z'/%3E%3Cpath fill='navy' d='M5 4h6v1H5zm0 2h6v1H5zm0 2h4v1H5z'/%3E%3C/svg%3E");
+}
+.looks { padding: 6px 4px; border-bottom: 1px solid var(--lo); box-shadow: 0 1px var(--hi); }
+.looks select { width: 128px; }
+.foot-note { margin: 0 1px 1px; padding: 3px 6px; box-shadow: var(--thin); }
+.offline { margin-bottom: 3px; padding: 8px 10px; background: var(--field); box-shadow: var(--sunken); font-weight: 700; }
+.panel { padding: 16px 12px 12px; }
+.panel + .panel { padding-left: 4px; }
+
+/* Group boxes, with the title sitting on the etched line */
+main section { position: relative; padding: 16px 12px 12px; border: 1px solid var(--lo); box-shadow: 1px 1px var(--hi), inset 1px 1px var(--hi); }
+main section + section { margin-top: 18px; }
+main h2 { position: absolute; left: 8px; top: -9px; margin: 0; padding: 0 4px; background: var(--face); font: inherit; }
+
+.button, .remove, .chin button, .facts thead button { background: var(--face); box-shadow: var(--raised); color: var(--text); }
+.button { min-width: 75px; padding: 5px 12px; border: 0; }
+.button:active, .button[aria-pressed=true], .remove:active, .chin button:active { box-shadow: var(--pressed); padding: 6px 11px 4px 13px; }
+.button.primary { border: 1px solid var(--dark); padding: 5px 12px; }
+.button.primary:active { padding: 6px 11px 4px 13px; }
+.button.wide { padding: 8px 12px; font-weight: 700; }
+button:disabled, .button.primary:disabled { border-color: var(--lo); color: var(--lo); text-shadow: 1px 1px var(--hi); }
+:root.dark button:disabled { color: #0f0; text-shadow: none; }
+.toggle { flex-direction: row-reverse; justify-content: flex-end; gap: 6px; width: fit-content; }
+.toggle input { width: 13px; height: 13px; background: var(--field); box-shadow: var(--sunken); }
+.toggle input:checked { background: var(--tick) center / 7px 7px no-repeat var(--field); }
+.toggle:focus-within:has(:focus-visible) { outline: 1px dotted var(--text); outline-offset: 2px; }
+.toggle:has(:disabled) { color: var(--lo); text-shadow: 1px 1px var(--hi); }
+progress { height: 18px; padding: 3px; background: var(--field); box-shadow: var(--thin); }
+progress::-webkit-progress-bar { background: none; }
+progress::-webkit-progress-value { background: repeating-linear-gradient(90deg, var(--select) 0 8px, #0000 8px 10px); }
+progress::-moz-progress-bar { background: repeating-linear-gradient(90deg, var(--select) 0 8px, #0000 8px 10px); }
+
+.dropzone { padding: 16px; border: 0; background: var(--field); box-shadow: var(--sunken); }
+.dropzone span { display: inline-block; padding: 1px 4px; }
+.dropzone span::before {    /* a folder */
+  content: ""; display: block; width: 32px; height: 32px; margin: 0 auto 4px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath fill='%23808080' d='M1 4h1v9H1zM2 3h5v1H2zM7 4h7v1H7z'/%3E%3Cpath fill='%23ffe680' d='M2 4h5v1h7v8H2z'/%3E%3Cpath fill='%23fff' d='M2 5h11v1H3v7H2z'/%3E%3Cpath d='M14 5h1v9h-1zM2 13h13v1H2z'/%3E%3C/svg%3E");
+}
+.dropzone.slim { padding: 8px; }
+.dropzone:hover span, .dragging .dropzone span { background: var(--select); color: var(--select-text); }
+
+/* The drop-down, with its raised arrow button */
+.picklist::after {
+  right: 2px; top: 2px; bottom: 2px; width: 17px; box-shadow: var(--raised);
+  background: linear-gradient(var(--text), var(--text)) 5px 7px / 7px 1px no-repeat, linear-gradient(var(--text), var(--text)) 6px 8px / 5px 1px no-repeat, linear-gradient(var(--text), var(--text)) 7px 9px / 3px 1px no-repeat, linear-gradient(var(--text), var(--text)) 8px 10px / 1px 1px no-repeat, var(--face);
+}
+select { height: 22px; min-height: 22px; padding: 1px 24px 1px 6px; border: 0; background: var(--field); box-shadow: var(--sunken); line-height: 18px; }
+select:focus-visible { outline: 0; background: linear-gradient(var(--select), var(--select)) 3px 3px / calc(100% - 23px) calc(100% - 6px) no-repeat var(--field); color: var(--select-text); }
+select:disabled { background: var(--face); color: var(--lo); }
+@supports (appearance: base-select) {
+  ::picker(select) { padding: 0; border: 1px solid var(--dark); border-radius: 0; background: var(--field); color: var(--text); }
+  option { min-height: 18px; padding: 1px 5px; }
+  option::checkmark { display: none; }
+  option:hover, option:focus-visible, select:not(:has(option:hover)) option:checked { background: var(--select); color: var(--select-text); outline: 0; }
+}
+.picklist + p { margin-top: 8px; }
+
+.setup { margin-top: 10px; padding: 12px; background: var(--field); box-shadow: var(--sunken); }
+.setup h3 { margin: 0 0 4px; font: 700 13px/1.4 var(--ui); }
+.setup ol { margin: 12px 0 0; }
+.setup li { padding: 0 0 12px 22px; font-weight: 700; }
+.setup li::before { top: 2px; width: 13px; height: 13px; background: var(--field); box-shadow: var(--sunken); }
+.setup li.ok::before { background: var(--tick) center / 7px 7px no-repeat var(--field); }
+.setup li.later { color: var(--lo); }
+.setup .found { margin-left: 8px; font-weight: 400; }
+.setup .todo { margin-top: 2px; font-weight: 400; }
+.setup progress { margin-top: 8px; }
+.setup .button { margin: 10px 6px 0 0; }
+.out-dir { padding: 4px 6px; background: var(--field); box-shadow: var(--sunken); }
+.out-note { margin-top: 6px; font-weight: 700; }
+.row { gap: 6px; margin: 8px 0 10px; }
+#folder-form input { padding: 4px 6px; border: 0; background: var(--field); box-shadow: var(--sunken); }
+#folder-form input:focus-visible { outline: 0; }
+
+.head { justify-content: flex-end; }
+.head .button { margin-bottom: 8px; }
+.books { padding: 2px; background: var(--field); box-shadow: var(--sunken); }
+.books:empty { display: none; }
+.books li { grid-template-columns: minmax(0, 1fr) auto 16px; gap: 5px 8px; padding: 6px 6px 7px 8px; }
+.books li.current { background: var(--select); color: var(--select-text); }
+.books .pick:focus-visible { outline: 0; }
+.books .pick:focus-visible::after { outline: 1px dotted var(--select-text); outline-offset: -2px; }
+.books .pick b { font-weight: 700; }
+.books .status.failed, .books .status.stopped { font-weight: 700; }
+.books .status.working::before {    /* the hourglass */
+  content: ""; width: 16px; height: 16px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath fill='%23fff' d='M2 0h12v5l-3 3 3 3v4H2v-4l3-3-3-3z'/%3E%3Cpath d='M3 1h10v1H3zM4 2h1v2H4zM11 2h1v2h-1zM5 4h1v1H5zM10 4h1v1h-1zM6 5h1v1H6zM9 5h1v1H9zM7 6h2v2H7zM6 8h1v1H6zM9 8h1v1H9zM5 9h1v1H5zM10 9h1v1h-1zM4 10h1v3H4zM11 10h1v3h-1zM3 13h10v1H3z'/%3E%3Cpath fill='%23808080' d='M6 4h4v1H6zM7 5h2v1H7zM6 11h4v1H6zM5 12h6v1H5z'/%3E%3C/svg%3E");
+}
+.books progress { height: 16px; }
+.remove { width: 16px; height: 14px; font: 700 12px/12px var(--ui); }
+.remove:active { padding: 1px 0 0 1px; }
+#empty { padding: 8px; background: var(--field); box-shadow: var(--sunken); }
+.go { margin: 0 -4px; padding: 10px 4px 0; background: var(--face); }
+.notice { min-height: 24px; margin-top: 8px; padding: 3px 6px; box-shadow: var(--thin); }
+.notice.bad { font-weight: 700; }
+
+/* The preview is a second window, and the reader's controls are its scroll bar */
+.reader { top: 12px; padding: 3px; background: var(--face); box-shadow: var(--window); }
+.device { margin: 14px auto 0; width: 304px; }
+.screen { width: 304px; height: 504px; border: 2px solid; border-color: var(--lo) var(--hi) var(--hi) var(--lo); outline: 1px solid var(--dark); outline-offset: -2px; font: 700 13px/1.4 var(--ui); }
+.screen.refresh::after, .flow.turned { animation: none; }
+.chin { margin-top: 2px; background: repeating-conic-gradient(var(--hi) 0 25%, var(--face) 0 50%) 0 0 / 2px 2px; }
+.chin button { width: 18px; height: 18px; border: 0; }
+.chin button:active { padding: 1px 0 0 1px; }
+.chin button::before { width: 4px; height: 7px; }
+.chin input { height: 18px; background: none; }
+.chin input::-webkit-slider-thumb { width: 22px; height: 18px; background: var(--face); box-shadow: var(--raised); }
+.chin input::-moz-range-thumb { width: 22px; height: 18px; border: 0; border-radius: 0; background: var(--face); box-shadow: var(--raised); }
+.chin input:disabled { visibility: hidden; }
+.chin :focus-visible { outline-offset: -4px; }
+.reader .toggle { width: fit-content; margin: 12px 0 0 28px; }
+#facts { margin: 12px 28px 14px; }
+.facts { width: 100%; background: var(--field); box-shadow: var(--sunken); border: 2px solid #0000; }
+.facts th, .facts td { padding: 3px 6px; }
+.facts thead th, .facts thead td { padding: 0; box-shadow: var(--raised); background: var(--face); }
+.facts thead button { width: 100%; padding: 4px 6px; border: 0; text-align: right; box-shadow: none; }
+.facts thead button[aria-pressed=true] { font-weight: 700; }
+#facts .button { margin-top: 10px; }
+details { margin-top: 10px; }
+details pre { margin: 6px 0 0; padding: 6px; background: var(--field); box-shadow: var(--sunken); font: 12px/1.4 "Courier New", monospace; }
+
+@media (max-width: 860px) { .panel + .panel { padding: 4px 12px 14px; } .reader { width: 366px; } }
+@media (max-width: 420px) { body { padding: 0; } .panel { padding-inline: 6px; } }
+</style>
+<script nonce="{{TOKEN}}">
+// Runs before the first paint, so the page never flashes in another theme. {theme, dark: {theme: true or false}}
+let look = { theme: 'epaper', dark: {} };
+try { look = JSON.parse(document.documentElement.dataset.look); } catch { /* keep the default */ }
+const systemDark = matchMedia('(prefers-color-scheme: dark)');
+function applyLook() {
+  for (const id of ['epaper', 'modern', 'win95']) document.getElementById(id).disabled = id !== look.theme;
+  // Modern follows the system until its button is used; the other two start light
+  const dark = look.dark[look.theme] ?? (look.theme === 'modern' && systemDark.matches);
+  document.documentElement.classList.toggle('dark', dark);
+  return dark;
+}
+applyLook();
+</script>
+</head>
+<body>
+<div class="app">
+  <div class="offline" id="offline" role="alert" hidden>The converter has stopped. Start it again with python3 opub_gui.py, then use the new page it opens.</div>
+  <header class="topbar">
+    <h1>EPUB to OPUB <span>for BOOX Picco</span></h1>
+    <div class="looks">
+      <label for="theme">Theme</label>
+      <div class="picklist">
+        <select id="theme">
+          <option value="epaper">E-paper</option>
+          <option value="modern">Modern</option>
+          <option value="win95">Windows 95</option>
+        </select>
+      </div>
+      <button class="button" id="dark" type="button"></button>
+    </div>
+  </header>
+  <div class="grid">
+    <main class="panel">
+      <section>
+        <h2><span class="step">1. </span>Add books</h2>
+        <button class="dropzone" id="add" type="button"><span>Drop or choose EPUB files<small>You can drop a folder too. DRM-free books only.</small></span></button>
+      </section>
+
+      <section>
+        <h2><label for="engine"><span class="step">2. </span>Engine</label></h2>
+        <div class="picklist">
+          <select id="engine">
+            <option value="native">Native (beta)</option>
+            <option value="official">Official (Boox)</option>
+          </select>
+        </div>
+        <p id="engine-about"></p>
+        <div class="setup" id="setup" role="group" aria-labelledby="setup-title" hidden>
+          <h3 id="setup-title">Set up the official engine</h3>
+          <p>You only do this once. After that it works without internet.</p>
+          <ol>
+            <li id="step-node">Node.js 22 or newer<span class="found"></span>
+              <p class="todo">Install it from <a href="https://nodejs.org/en/download" target="_blank" rel="noopener">nodejs.org</a>, then check again.</p></li>
+            <li id="step-browser">Chrome, Edge or Chromium<span class="found"></span>
+              <p class="todo">Install any one of them, for example <a href="https://www.google.com/chrome/" target="_blank" rel="noopener">Chrome</a>, then check again. The engine runs inside it, in a hidden window.</p></li>
+            <li id="step-engine">Boox’s engine<span class="found"></span>
+              <div class="todo">
+                <p>Downloads about 65 MB from <span id="source"></span> to <span id="engine-dir"></span></p>
+                <progress id="progress" max="1" aria-label="Download progress" hidden></progress>
+                <button class="button primary" id="download" type="button">Download engine</button>
+                <button class="button" id="cancel" type="button" hidden>Cancel</button>
+              </div></li>
+          </ol>
+          <p id="setup-text" role="status"></p>
+          <button class="button" id="check" type="button">Check again</button>
+        </div>
+      </section>
+
+      <section>
+        <h2><span class="step">3. </span>Save to</h2>
+        <p class="out-dir" id="out-dir"></p>
+        <p class="out-note" id="out-note" hidden></p>
+        <div class="row">
+          <button class="button" id="choose-folder" type="button">Change folder</button>
+          <button class="button" id="reveal" type="button">Show folder</button>
+        </div>
+        <form class="row" id="folder-form" hidden>
+          <label for="folder">Full path of the folder</label>
+          <input type="text" id="folder" autocomplete="off" spellcheck="false">
+          <button class="button" type="submit">Use folder</button>
+          <button class="button" id="folder-cancel" type="button">Cancel</button>
+        </form>
+        <label class="toggle">Replace files that already exist<input type="checkbox" id="replace"></label>
+      </section>
+
+      <section>
+        <div class="head"><h2><span class="step">4. </span>Queue</h2><button class="button" id="clear" type="button" hidden>Clear all</button></div>
+        <ul class="books" id="books"></ul>
+        <p id="empty">No books yet. You can drop them anywhere on this page.</p>
+        <div class="go">
+          <button class="button primary wide" id="convert" type="button">Convert</button>
+          <button class="button wide" id="stop" type="button" hidden>Stop</button>
+          <p class="notice" id="notice" role="status"></p>
+        </div>
+      </section>
+    </main>
+
+    <aside class="panel" aria-label="Preview">
+      <div class="reader">
+        <h2>Preview</h2>
+        <div class="device">
+          <div class="screen" id="screen">
+            <canvas id="canvas" width="150" height="250" aria-hidden="true"></canvas>
+            <div id="content"></div>
+            <div class="location" id="location" hidden><span id="where"></span><span id="read"></span></div>
+          </div>
+          <div class="chin">
+            <button id="prev" type="button" aria-label="Previous page"></button>
+            <input type="range" id="jump" min="0" max="0" step="1" value="0" aria-label="Section">
+            <button id="next" type="button" aria-label="Next page"></button>
+          </div>
+        </div>
+        <label class="toggle">Show images in 1-bit dots<input type="checkbox" id="dots" checked></label>
+        <div id="facts"></div>
+      </div>
+    </aside>
+  </div>
+  <p class="foot-note">Everything runs on this computer. Your books never leave it.</p>
+</div>
+<input type="file" id="files" accept=".epub" multiple hidden>
+
+<script nonce="{{TOKEN}}">
+'use strict';
+const TOKEN = '{{TOKEN}}';
+const $ = (id) => document.getElementById(id);
+const NAMES = { native: 'Native', official: 'Official' };
+const ABOUT = {
+  native: 'Fast, and needs nothing but Python. File names end in ‑native.opub.',
+  official: 'Boox’s own layout engine, run offline in a hidden Chrome window. Output matches booxtiles.com.',
+};
+
+let state = { books: [], official: { state: 'checking', message: '' }, running: false, outDir: '' };
+let selected = null;      // book id shown on the device
+let viewing = null;       // engine whose file is shown; null = follow the picklist
+let place = 0;            // 0 = cover, 1.. = sections
+let leaf = 0;             // page within the section; -1 = its last page
+let loading = false;      // the next section is on its way
+let facts = {};           // engine -> facts for the selected book
+let shown = '';           // what the device currently displays, to skip needless redraws
+let uploading = 0;
+let choosing = false;     // the system's folder window is open
+let batch = [];           // books in the current run, for the progress count
+
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+const plural = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
+const fileSize = (n) => n < 2 ** 20 ? `${Math.max(1, Math.round(n / 2 ** 10))} KB` : `${(n / 2 ** 20).toFixed(1)} MB`;
+
+// ---- server
+
+async function api(path, options = {}) {
+  let res;
+  try {
+    res = await fetch(path, { ...options, headers: { 'X-Token': TOKEN } });
+  } catch (e) {
+    $('offline').hidden = false;
+    throw new Error('The converter has stopped.');
+  }
+  $('offline').hidden = true;
+  const data = await res.json();
+  if (!res.ok) throw Object.assign(new Error(data.error), { status: res.status });
+  return data;
+}
+const post = (path, body = {}) => api(path, { method: 'POST', body: JSON.stringify(body) });
+
+function notice(text, bad = false) {
+  $('notice').textContent = text;
+  $('notice').classList.toggle('bad', bad);
+}
+async function act(promise) {
+  try { update(await promise); } catch (e) { notice(e.message, true); }
+}
+
+let timer = 0;
+async function poll() {
+  clearTimeout(timer);
+  try { update(await api('/api/state')); } catch { /* the banner explains it; keep trying */ }
+  const busy = state.running || ['checking', 'downloading'].includes(state.official.state);
+  timer = setTimeout(poll, busy ? 250 : 3000);
+}
+
+// ---- ink on the device screen: every pixel is on or off, and greys are ordered dots
+
+const BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+const threshold = (x, y) => (4 * BAYER[y & 3][x & 3] + [0, 2, 3, 1][(y >> 1 & 2) + (x >> 2 & 1)] + 0.5) / 64;
+const inkColour = () => getComputedStyle($('screen')).getPropertyValue('--ink');
+const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// The picture on a sleeping reader: an open book as the land, with the moon over its spine. 0 = paper, 1 = ink.
+function picture(x, y) {
+  const out = Math.abs(x - 74.5) / 75, moon = Math.hypot(x - 74.5, y - 128);
+  const curve = (depth) => 176 + depth - 30 * Math.sin(Math.PI * Math.min(1, out + 0.04) ** 0.55) * (1 + depth / 150);
+  const down = y - curve(0);
+  if (down < 0) {
+    if (moon < 27) return 0;
+    const star = (x * 7919 + y * 104729) % 523 === 0 && y < 110;
+    return star ? 0 : Math.max(0.06, Math.min(0.9, 1.02 - y / 190)) * Math.min(1, 0.25 + (moon - 27) / 60);
+  }
+  if (down < 1.5) return 1;
+  const bottom = 58 - 8 * out;
+  if (down > bottom + 9) return 0.88;
+  if (down > bottom) return (down - bottom) % 3 < 1 ? 1 : 0.1;
+  const line = Math.floor((down - 7) / 7), word = Math.floor(out * 17 + line * 2.3);
+  const text = line >= 0 && line < 6 && (down - 7) % 7 < 2 && out > 0.14 && out < 0.9 - (line === 5 ? 0.4 : 0) && (out * 17 + line * 2.3) % 1 > 0.22 && word % 9;
+  return text ? 1 : Math.max(0, 0.7 - out * 6);
+}
+const PICTURE = Array.from({ length: 250 }, (_, y) => Array.from({ length: 150 }, (_, x) => picture(x, y) > threshold(x, y)));
+
+let level = 0, target = 0, drawing = 0;
+function drawPicture() {
+  const g = $('canvas').getContext('2d');
+  g.clearRect(0, 0, 150, 250);
+  g.fillStyle = inkColour();
+  PICTURE.forEach((row, y) => {
+    const near = (y - 250 * (1 - level)) / 14 + level;    // the ink climbs the page, thinning out at its edge
+    if (near > 0) row.forEach((on, x) => { if (on && near > threshold(x, y)) g.fillRect(x, y, 1, 1); });
+  });
+}
+function setLevel(to) {
+  target = to;
+  if (still()) { level = to; return drawPicture(); }
+  if (!drawing) drawing = requestAnimationFrame(function step() {
+    level += (target - level) * 0.18;
+    if (Math.abs(target - level) < 0.004) level = target;
+    drawPicture();
+    drawing = level === target ? 0 : requestAnimationFrame(step);
+  });
+}
+
+// A picture from the book, redrawn with only black and white dots (Floyd-Steinberg dithering) at the size it is shown
+function inkImage(src, alt, maxWidth, maxHeight) {
+  if (!$('dots').checked) return el('img', { src, alt, onload: showLeaf });
+  const canvas = el('canvas', { className: 'dots', width: 0, height: 0 }), image = new Image();
+  if (alt) { canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', alt); }
+  image.onload = () => {
+    const scale = Math.min(1, maxWidth / image.naturalWidth, maxHeight / image.naturalHeight);
+    const w = canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    const h = canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    const g = canvas.getContext('2d');
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(image, 0, 0, w, h);
+    const data = g.getImageData(0, 0, w, h), px = data.data, grey = new Float32Array(w * h);
+    for (let i = 0; i < grey.length; i++) grey[i] = px[4 * i];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x, light = grey[i] > 127, spread = (grey[i] - (light ? 255 : 0)) / 16;
+      for (const [dx, dy, share] of [[1, 0, 7], [-1, 1, 3], [0, 1, 5], [1, 1, 1]]) {
+        if (x + dx >= 0 && x + dx < w && y + dy < h) grey[i + dy * w + dx] += spread * share;
+      }
+      px.set(light ? [0, 0, 0, 0] : [21, 21, 19, 255], 4 * i);    // the theme's paper shows through
+    }
+    g.putImageData(data, 0, 0);
+    showLeaf();
+  };
+  image.src = src;
+  return canvas;
+}
+
+// ---- drawing the page from the server's state
+
+const engine = () => $('engine').value;
+const bookOf = (id) => state.books.find((b) => b.id === id);
+const hasFile = (r) => r && (r.status === 'done' || r.status === 'kept');
+// How far the engine is, in chapters. After the last one it still has to pack and save the file, which takes seconds for
+// a long book. The official engine limits how often it reports, so its very last report can be missing.
+const working = (r) => r.progress === undefined ? 'Converting' : r.progress >= 0.99 ? 'Finishing' : `Converting ${Math.floor(r.progress * 100)}%`;
+const active = (r) => r && (r.status === 'waiting' || r.status === 'working');
+
+function update(next) {
+  const wasRunning = state.running, wasReady = state.official.state === 'ready', first = !state.outDir;
+  state = next;
+  if (!first && !wasReady && state.official.state === 'ready' && engine() === 'official') notice('The official engine is ready.');
+  if (first && state.running) {    // this page was opened during a run: show that run's engine and what is left of it
+    $('engine').value = Object.keys(NAMES).find((m) => state.books.some((b) => active(b.results[m])));
+    batch = state.books.filter((b) => active(b.results[engine()])).map((b) => b.id);
+  }
+  if (!bookOf(selected)) { selected = state.books[0]?.id ?? null; viewing = null; place = leaf = 0; }
+  if (wasRunning && !state.running) sayDone();
+  render();
+}
+
+function sayDone() {
+  const count = (s) => batch.filter((id) => bookOf(id)?.results[engine()]?.status === s).length;
+  const parts = [];
+  if (count('done')) parts.push(`Converted ${plural(count('done'), 'book')}.`);
+  if (count('kept')) parts.push(`Kept ${plural(count('kept'), 'file')} that already existed.`);
+  if (count('failed')) parts.push(`${plural(count('failed'), 'book')} failed.`);
+  if (count('stopped')) parts.push(`Stopped before ${plural(count('stopped'), 'book')}.`);
+  notice(parts.join(' '), count('failed') > 0);
+}
+
+function render() {
+  const mode = engine(), official = state.official;
+  const ready = mode === 'native' || official.state === 'ready';
+  $('engine').disabled = state.running;
+  $('engine-about').textContent = ABOUT[mode];
+  $('setup').hidden = ready;
+  if (!ready) renderSetup(official);
+  $('engine').options[1].textContent = official.state === 'ready' || official.state === 'checking' ? 'Official (Boox)' : 'Official (Boox), needs setup';
+
+  const queue = $('replace').checked ? state.books : state.books.filter((b) => !hasFile(b.results[mode]));
+  $('convert').hidden = state.running;
+  $('stop').hidden = !state.running;
+  $('convert').disabled = !ready || !queue.length || uploading > 0;
+  $('convert').textContent = state.books.length && !queue.length ? 'All converted' : queue.length ? `Convert ${plural(queue.length, 'book')}` : 'Convert';
+  $('replace').disabled = state.running;
+  const finished = batch.filter((id) => !active(bookOf(id)?.results[mode])).length;
+  if (state.running) notice(`Converting one book at a time. ${finished} of ${batch.length} finished.`);
+
+  $('out-dir').textContent = state.outDir;
+  $('out-note').textContent = state.outNote || '';
+  $('out-note').hidden = !state.outNote;
+  $('choose-folder').disabled = state.running || choosing;
+  $('empty').hidden = state.books.length > 0;
+  $('clear').hidden = !state.books.length;
+  $('clear').disabled = state.running || uploading > 0;
+  $('add').classList.toggle('slim', state.books.length > 0);
+  renderBooks(mode);
+  renderDevice();
+}
+
+function renderSetup(o) {
+  const steps = o.steps || {}, checking = o.state === 'checking', downloading = o.state === 'downloading';
+  const found = {
+    node: steps.node ? `Found ${o.nodeVersion}` : o.nodeVersion ? `This computer has ${o.nodeVersion}` : '',
+    browser: steps.browser ? 'Found' : '',
+    engine: steps.engine ? 'Downloaded' : downloading ? `${fileSize(o.got || 0)} of about ${fileSize(o.total)}` : '',
+  };
+  for (const name of ['node', 'browser', 'engine']) {
+    const li = $(`step-${name}`), ok = steps[name] === true;
+    li.className = ok ? 'ok' : steps[name] === false ? '' : 'later';
+    li.querySelector('.found').textContent = checking && !ok ? 'Checking' : found[name];
+    li.querySelector('.todo').hidden = steps[name] !== false;
+  }
+  $('source').textContent = o.source;
+  $('engine-dir').textContent = o.engineDir;
+  $('download').hidden = downloading;
+  $('cancel').hidden = $('progress').hidden = !downloading;
+  if (downloading) $('progress').value = Math.min(0.99, (o.got || 0) / o.total);
+  $('setup-text').textContent = o.message || '';
+  $('setup-text').hidden = !o.message;
+  $('check').hidden = downloading || (steps.node && steps.browser);
+  $('check').disabled = checking;
+}
+
+const rows = new Map();
+function renderBooks(mode) {
+  for (const [id, row] of rows) if (!bookOf(id)) { row.li.remove(); rows.delete(id); }
+  for (const book of state.books) {
+    let row = rows.get(book.id);
+    if (!row) {
+      const status = el('div', { className: 'status' });
+      const why = el('p', { className: 'why' });
+      const pick = el('button', { type: 'button', className: 'pick', onclick: () => select(book.id) },
+        el('b', { textContent: book.title }), el('span', { textContent: book.creator || book.name }));
+      const remove = el('button', { type: 'button', className: 'remove', textContent: '×', title: 'Remove from list',
+        onclick: () => act(post('/api/remove', { book: book.id })) });
+      remove.setAttribute('aria-label', `Remove ${book.title} from the list`);
+      const bar = el('progress', { max: 1, value: 0 });
+      bar.setAttribute('aria-label', `Conversion of ${book.title}`);
+      row = { li: el('li', {}, pick, status, remove, bar, why), status, why, remove, pick, bar, seen: '' };
+      rows.set(book.id, row);
+      $('books').append(row.li);
+    }
+    row.li.classList.toggle('current', book.id === selected);
+    row.pick.setAttribute('aria-pressed', book.id === selected);
+    const r = book.results[mode];
+    row.remove.disabled = Object.values(book.results).some(active);
+    row.bar.value = hasFile(r) ? 1 : r?.progress || 0;
+    row.bar.classList.toggle('solid', !!hasFile(r));
+    if (r?.status === 'working' && row.percent?.isConnected) row.percent.textContent = working(r);
+    const key = JSON.stringify([mode, { ...r, progress: 0 }, book.note]);
+    if (row.seen === key) continue;
+    row.seen = key;
+    row.percent = r?.status === 'working' ? el('span', { textContent: working(r) }) : null;
+    const label = { waiting: 'Waiting', working: row.percent, done: r && fileSize(r.size || 0), kept: 'Kept existing file', failed: 'Failed', stopped: 'Stopped' }[r?.status] || 'Not converted';
+    row.status.className = `status ${r?.status || ''}`;
+    row.status.replaceChildren(...(r?.status === 'working' ? [workingMark()] : []), label);
+    const why = r?.status === 'failed' ? r.error : r ? '' : book.note;
+    row.why.textContent = why;
+    row.why.hidden = !why;
+  }
+}
+
+function workingMark() {
+  const c = el('canvas', { className: 'mark', width: 8, height: 8 }), g = c.getContext('2d');
+  let n = still() ? 8 : 0;
+  (function step() {
+    g.clearRect(0, 0, 8, 8);
+    g.fillStyle = inkColour();
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) if (BAYER[y & 3][x & 3] < n) g.fillRect(x, y, 1, 1);
+    n = (n + 1) % 17;
+    if (!still()) setTimeout(() => c.isConnected && step(), 90);
+  })();
+  return c;
+}
+
+function select(id) {
+  selected = id; viewing = null; place = leaf = 0;
+  render();
+}
+
+// Which finished file the device shows: the one picked in the facts table, else the picklist's engine
+function viewedEngine(book) {
+  if (viewing && hasFile(book.results[viewing])) return viewing;
+  return engine();
+}
+
+async function renderDevice() {
+  const book = bookOf(selected);
+  const mode = book && viewedEngine(book), r = book?.results[mode];
+  if (!hasFile(r)) setLevel(book ? r?.progress || 0 : 1);
+  if (r?.status === 'working' && $('percent')) $('percent').textContent = working(r);
+  const key = JSON.stringify([selected, mode, { ...r, progress: 0 }, hasFile(r) && place, hasFile(r) && $('dots').checked, hasFile(r) && Object.keys(book.results).filter((m) => hasFile(book.results[m]))]);
+  if (key === shown) return;
+  shown = key;
+
+  if (!hasFile(r)) {
+    facts = {};
+    const log = r?.status === 'failed' && r.log ? [el('details', {}, el('summary', { textContent: 'Full message' }), el('pre', { textContent: r.log }))] : [];
+    $('facts').replaceChildren(...log);
+    if (!book) return paintPlate('Nothing to read yet', el('p', { textContent: 'Each book opens here once it is converted.' }));
+    const now = { waiting: 'Waiting for its turn', working: r && working(r), stopped: 'Stopped', failed: 'Not converted' }[r?.status] || 'Not converted yet';
+    return paintPlate(book.title, book.creator && el('p', { textContent: book.creator }), el('p', { className: 'now', id: r?.status === 'working' ? 'percent' : '', textContent: now }),
+      r?.status === 'failed' && el('p', { textContent: `${NAMES[mode]} engine: ${r.error}` }));
+  }
+
+  loading = true;
+  try {
+    const all = await api(`/api/facts?book=${book.id}`);
+    if (shown !== key) return;
+    facts = all;
+    const f = facts[mode];
+    if (!f || f.unreadable) throw new Error(f ? `This file cannot be read (${f.unreadable}).` : 'That .opub file is no longer in the output folder.');
+    renderFacts(book, mode, r);
+    place = Math.min(place, f.sections.length);
+    $('jump').max = f.sections.length;
+    $('jump').value = place;
+    const q = `book=${book.id}&method=${mode}`;
+    if (place === 0) {
+      return paintPage('page cover', f.cover === null ? el('p', { textContent: 'This file has no cover.' })
+        : inkImage(`/api/image?${q}&index=${f.cover}&t=${Date.now()}`, `Cover of ${book.title}`, 300, 500));
+    }
+    const section = await api(`/api/section?${q}&index=${place - 1}`);
+    if (shown !== key) return;
+    paintPage('page', el('div', { className: 'flow', id: 'flow' }, ...section.blocks.map((b) => paragraph(b, q)),
+      ...(section.more ? [el('p', { textContent: 'The preview stops here. The file has the whole section.' })] : [])));
+  } catch (e) {
+    if (shown !== key) return;
+    $('facts').replaceChildren();
+    setLevel(0);
+    paintPlate(book.title, el('p', { textContent: e.message }));
+  }
+}
+
+// Before there is a file to read, the screen shows a label over the picture, like the cover of a notebook
+function paintPlate(title, ...lines) {
+  $('content').className = 'plate';
+  $('content').replaceChildren(el('h3', { textContent: title, className: title.length > 60 ? 'long' : '' }), ...lines.filter(Boolean));
+  $('canvas').hidden = false;
+  $('screen').classList.remove('refresh');
+  loading = false;
+  showLeaf();
+}
+
+function paintPage(className, node) {
+  $('content').className = className;
+  $('content').replaceChildren(node);
+  $('canvas').hidden = true;
+  loading = false;
+  showLeaf();
+  $('screen').classList.remove('refresh');
+  void $('screen').offsetWidth;    // restart the animation
+  $('screen').classList.add('refresh');
+}
+
+function paragraph(block, q) {
+  if (block.kind === 11) return el('hr');
+  const node = el(block.kind === 40 ? 'pre' : block.kind >= 2 && block.kind <= 7 ? 'h3' : 'p', { dir: 'auto' });
+  for (const run of block.runs) {
+    if ('image' in run) node.append(inkImage(`/api/image?${q}&index=${run.image}`, '', 256, 420));
+    else node.append(run.link ? el('span', { className: 'link', textContent: run.text }) : run.text);
+  }
+  return node;
+}
+
+// A section is laid out as columns exactly one screen wide, so turning a page slides the next column into view
+const leafWidth = () => $('flow').clientWidth + 44;    // a column and its gap
+const pages = () => $('flow') ? Math.max(1, Math.round(($('flow').scrollWidth + 44) / leafWidth())) : 1;
+const leafNow = () => leaf < 0 ? pages() - 1 : Math.min(leaf, pages() - 1);
+function showLeaf() {
+  const sections = facts[engineShown()]?.sections.length, open = !!sections && !$('content').classList.contains('plate');
+  const at = leafNow();
+  if ($('flow')) $('flow').style.transform = `translateX(${-leafWidth() * at}px)`;
+  const where = place ? `Section ${place} of ${sections}` : 'Cover';
+  $('location').hidden = !open || !place;
+  $('where').textContent = where;
+  $('read').textContent = open && place ? `${Math.round(100 * (place - 1 + (at + 1) / pages()) / sections)}%` : '';
+  $('jump').setAttribute('aria-valuetext', where);
+  $('jump').disabled = !open;
+  if (!open) $('jump').value = 0;
+  $('prev').disabled = !open || place === 0;
+  $('next').disabled = !open || (place === sections && at === pages() - 1);
+}
+addEventListener('resize', showLeaf);    // a very narrow window has narrower columns
+function turnTo(n, page = 0) { place = n; leaf = page; render(); }
+function turn(step) {
+  if (loading || $(step < 0 ? 'prev' : 'next').disabled) return;
+  const to = leafNow() + step;
+  if (to < 0) return turnTo(place - 1, -1);
+  if (to >= pages()) return turnTo(place + 1);
+  leaf = to;
+  showLeaf();
+  $('flow').classList.remove('turned');
+  void $('flow').offsetWidth;    // restart the animation
+  $('flow').classList.add('turned');
+}
+
+// Switching engines keeps the same chapter in view when both files have it
+function view(mode) {
+  const id = place && facts[engineShown()]?.sections[place - 1];
+  const same = id ? facts[mode].sections.indexOf(id) + 1 : 0;
+  viewing = mode;
+  turnTo(same || place);
+}
+const engineShown = () => selected && viewedEngine(bookOf(selected));
+
+function renderFacts(book, mode, r) {
+  const modes = ['native', 'official'].filter((m) => facts[m] && !facts[m].unreadable);
+  const line = (name, value) => el('tr', {}, Object.assign(el('th', { textContent: name }), { scope: 'row' }), ...modes.map((m) => el('td', { textContent: value(facts[m], m) })));
+  const table = el('table', { className: 'facts' });
+  if (modes.length > 1) {
+    table.append(el('thead', {}, el('tr', {}, el('td'), ...modes.map((m) => {
+      const b = el('button', { type: 'button', textContent: NAMES[m], title: `Show the ${NAMES[m].toLowerCase()} file`, onclick: () => view(m) });
+      b.setAttribute('aria-pressed', m === mode);
+      return el('th', { scope: 'col' }, b);
+    }))));
+  }
+  table.append(el('tbody', {},
+    line('File size', (f) => fileSize(f.size)),
+    line('Sections', (f) => f.sections.length.toLocaleString()),
+    line('Contents entries', (f) => f.toc.toLocaleString()),
+    line('Images in text', (f) => f.images.toLocaleString()),
+    line('Characters', (f) => f.chars.toLocaleString()),
+    ...(facts.native?.problems ? [line('Structure check', (f, m) => m === 'native' ? (f.problems.length ? 'Problems found' : 'Passed') : 'Not checked')] : []),
+  ));
+  const extra = [];
+  const list = (title, items) => extra.push(el('details', {}, el('summary', { textContent: title }), el('pre', { textContent: items.join('\n') })));
+  if (r.warnings?.length) list('Conversion warnings', r.warnings);
+  if (facts[mode].problems?.length) list('Structure problems', facts[mode].problems);
+  const reveal = el('button', { type: 'button', className: 'button', textContent: 'Show file in folder', onclick: () => act(post('/api/reveal', { book: book.id, method: mode })) });
+  $('facts').replaceChildren(table, ...extra, reveal);
+}
+
+// ---- adding books
+
+async function addFiles(files) {
+  const epubs = files.filter((f) => /\.epub$/i.test(f.name) && !f.name.startsWith('.'));
+  const skipped = files.length - epubs.length;
+  if (!epubs.length) return notice(files.length ? 'Those files are not EPUBs, so nothing was added.' : 'No files found there.', true);
+  let added = 0, repeated = 0;
+  const failed = [];
+  uploading++;
+  for (const [i, file] of epubs.entries()) {
+    if (!state.running) notice(`Adding ${i + 1} of ${epubs.length}`);
+    try {
+      const r = await api(`/api/books?name=${encodeURIComponent(file.name)}`, { method: 'POST', body: file });
+      r.duplicate ? repeated++ : added++;
+      if (!state.books.length) await poll();
+    } catch (e) { failed.push(`${file.name}: ${e.message}`); }
+  }
+  uploading--;
+  await poll();
+  notice([`Added ${plural(added, 'book')}.`,
+    repeated && `${plural(repeated, 'book')} already in the list.`,
+    skipped && `Skipped ${plural(skipped, 'file')} that ${skipped === 1 ? 'is' : 'are'} not EPUB.`,
+    ...failed].filter(Boolean).join(' '), failed.length > 0);
+}
+
+async function filesFrom(entry) {
+  if (entry.isFile) return [await new Promise((ok, no) => entry.file(ok, no))];
+  const reader = entry.createReader(), out = [];
+  for (;;) { // readEntries hands back at most 100 at a time
+    const some = await new Promise((ok, no) => reader.readEntries(ok, no));
+    if (!some.length) return out;
+    for (const e of some) if (e.isDirectory || /\.epub$/i.test(e.name)) out.push(...await filesFrom(e));
+  }
+}
+
+let dragging = 0;
+function setDragging(n) { dragging = n; document.body.classList.toggle('dragging', n > 0); }
+addEventListener('dragenter', (e) => { e.preventDefault(); setDragging(dragging + 1); });
+addEventListener('dragleave', () => setDragging(Math.max(0, dragging - 1)));
+addEventListener('dragover', (e) => e.preventDefault());
+addEventListener('drop', async (e) => {
+  e.preventDefault();
+  setDragging(0);
+  const entries = [...e.dataTransfer.items].map((i) => i.webkitGetAsEntry?.()).filter(Boolean);
+  const plain = [...e.dataTransfer.files];
+  try {
+    addFiles(entries.length ? (await Promise.all(entries.map(filesFrom))).flat() : plain);
+  } catch (err) { notice(`Could not read what was dropped: ${err.message}`, true); }
+});
+
+// ---- controls
+
+$('add').onclick = () => $('files').click();
+$('files').onchange = () => { const files = [...$('files').files]; $('files').value = ''; addFiles(files); };
+$('engine').onchange = () => { viewing = null; notice(''); render(); };
+$('replace').onchange = render;
+$('convert').onclick = async () => {
+  const mode = engine(), replace = $('replace').checked;
+  batch = state.books.filter((b) => replace || !hasFile(b.results[mode])).map((b) => b.id);
+  viewing = null;
+  rows.get(batch[0])?.li.scrollIntoView({ block: 'nearest', behavior: still() ? 'auto' : 'smooth' });
+  await act(post('/api/convert', { method: mode, replace }));
+  poll();
+};
+$('stop').onclick = () => act(post('/api/stop'));
+$('clear').onclick = async () => {
+  const count = state.books.length, converted = state.books.some((b) => Object.values(b.results).some(hasFile));
+  try {
+    update(await post('/api/clear'));
+    notice(`Removed ${plural(count, 'book')} from the list.${converted ? ' Converted files are still in the folder.' : ''}`);
+  } catch (e) { notice(e.message, true); }
+};
+$('download').onclick = async () => { await act(post('/api/official/download')); poll(); };
+$('cancel').onclick = () => act(post('/api/official/cancel'));
+$('check').onclick = async () => { await act(post('/api/official/check')); poll(); };
+$('reveal').onclick = () => act(post('/api/reveal'));
+$('choose-folder').onclick = async () => {
+  const before = state.outDir;
+  choosing = true;
+  notice('Choose a folder in the window that just opened.');
+  render();
+  try {
+    update(await post('/api/folder/choose'));
+    notice(state.outDir === before ? '' : 'New files will be saved in the folder you chose.');
+  } catch (e) {
+    notice(e.message, true);
+    if (e.status === 501) typeFolder(true);
+  }
+  choosing = false;
+  render();
+};
+function typeFolder(open) {
+  $('folder-form').hidden = !open;
+  if (open) { $('folder').value = state.outDir; $('folder').focus(); }
+}
+$('folder-cancel').onclick = () => { typeFolder(false); notice(''); };
+$('folder-form').onsubmit = async (e) => {
+  e.preventDefault();
+  try {
+    update(await post('/api/folder/set', { folder: $('folder').value }));
+    typeFolder(false);
+    notice('New files will be saved in the folder you chose.');
+  } catch (err) { notice(err.message, true); }
+};
+$('prev').onclick = () => turn(-1);
+$('next').onclick = () => turn(1);
+$('screen').onclick = (e) => {    // tap the left edge to go back and anywhere else to go on, as on an e-reader
+  if (getSelection().isCollapsed) turn(e.clientX - $('screen').getBoundingClientRect().left < 100 ? -1 : 1);
+};
+addEventListener('keydown', (e) => {
+  if (e.altKey || e.ctrlKey || e.metaKey || e.target.closest('input, select')) return;
+  if (e.key === 'ArrowLeft') turn(-1);
+  if (e.key === 'ArrowRight') turn(1);
+});
+$('dots').onchange = render;
+
+// ---- themes: applyLook, near the top of the page, switches the style sheets
+
+const DARK_NAMES = { epaper: 'Invert screen', modern: 'Dark mode', win95: 'High contrast' };
+function showLook() {
+  const dark = applyLook();
+  $('theme').value = look.theme;
+  $('dark').textContent = DARK_NAMES[look.theme];
+  $('dark').setAttribute('aria-pressed', dark);
+  drawPicture();
+  showLeaf();
+}
+function changeLook(change) {
+  Object.assign(look, change);
+  document.startViewTransition && !still() ? document.startViewTransition(showLook) : showLook();
+  post('/api/look', look).catch(() => { /* still used on this page, just not remembered */ });
+}
+$('theme').onchange = () => changeLook({ theme: $('theme').value });
+$('dark').onclick = () => changeLook({ dark: { ...look.dark, [look.theme]: !document.documentElement.classList.contains('dark') } });
+systemDark.onchange = showLook;
+
+showLook();
+render();
+poll();
+</script>
+</body>
+</html>
