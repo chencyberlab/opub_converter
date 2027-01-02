@@ -218,6 +218,30 @@ class ConversionTests(GuiTest):
         self.assertEqual(fresh.look, {'theme': 'epaper', 'dark': {}})
         fresh.close()
 
+    def test_all_themes_and_dark_only_handling(self):
+        html = opub_gui.PAGE.read_text(encoding='utf-8')
+        self.assertGreaterEqual(len(opub_gui.THEMES), 8)
+        self.assertTrue(opub_gui.DARK_ONLY_THEMES.issubset(opub_gui.THEMES))
+        for name in opub_gui.THEMES:
+            self.assertIn(f'<style id="{name}">', html)
+            self.assertIn(f'<option value="{name}">', html)
+            res_status, saved = self.request('POST', '/api/look', json.dumps({'theme': name, 'dark': {name: True}}))
+            self.assertEqual(res_status, 200, name)
+            self.assertEqual(saved['theme'], name)
+            if name in opub_gui.DARK_ONLY_THEMES:
+                self.assertNotIn(name, saved['dark'])
+            else:
+                self.assertIs(saved['dark'][name], True)
+        # Dark-only themes ignore persisted light/dark flags while keeping flags for light/dark themes
+        status, saved = self.request('POST', '/api/look', json.dumps({
+            'theme': 'dracula',
+            'dark': {'dracula': False, 'terminal': False, 'macos': True, 'catppuccin': False, 'gruvbox': True},
+        }))
+        self.assertEqual((status, saved), (200, {
+            'theme': 'dracula',
+            'dark': {'macos': True, 'catppuccin': False, 'gruvbox': True},
+        }))
+
     def test_clear_empties_the_list_but_keeps_converted_files(self):
         ids = [self.add(f'book{i}.epub', b' ' * i) for i in range(2)]
         self.convert()

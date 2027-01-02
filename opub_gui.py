@@ -49,7 +49,8 @@ from native_opub.fb import Table  # noqa: E402
 
 PAGE = REPO_ROOT / 'gui' / 'index.html'
 SETTINGS = REPO_ROOT / 'gui' / 'settings.json'  # remembers the output folder and theme (gitignored)
-THEMES = ('epaper', 'modern', 'win95')  # style sheets in gui/index.html
+THEMES = ('epaper', 'modern', 'win95', 'macos', 'catppuccin', 'gruvbox', 'dracula', 'terminal')  # style sheets in gui/index.html
+DARK_ONLY_THEMES = frozenset(('dracula', 'terminal'))  # themes with no light mode; the dark toggle stays hidden for these
 GUARD = REPO_ROOT / 'gui' / 'guard.py'  # ends an engine and its children if this server disappears
 WORK_PREFIX, IN_USE = 'opub-gui-', 'in-use'  # our temporary folders, and the file each GUI keeps locked in its own
 SUFFIX = {'native': '-native', 'official': ''}  # same names as the README's side-by-side convention
@@ -258,7 +259,9 @@ def checked_look(look):
     """The page's theme choice, {'theme': name, 'dark': {name: bool}}, or None if it is anything else."""
     if not isinstance(look, dict) or look.get('theme') not in THEMES or not isinstance(look.get('dark'), dict):
         return None
-    return {'theme': look['theme'], 'dark': {name: look['dark'][name] is True for name in THEMES if name in look['dark']}}
+    return {'theme': look['theme'], 'dark': {
+        name: look['dark'][name] is True for name in THEMES if name in look['dark'] and name not in DARK_ONLY_THEMES
+    }}
 
 
 class App:
